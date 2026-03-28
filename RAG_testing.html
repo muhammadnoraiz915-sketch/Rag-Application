@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>RAG · PDF Intelligence (Free)</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap');
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#26265e;--surface:#111118;--surface2:#18181f;--border:#2a2a38;
+  --accent:#4285f4;--accent2:#34a853;--accent3:#fbbc04;
+  --text:#e8e8f0;--muted:#6b6b80;--user-bubble:#1a2540;--ai-bubble:#121820;
+  --radius:12px;--font:'Syne',sans-serif;--mono:'Space Mono',monospace;
+}
+body{font-family:var(--font);background:var(--bg);color:var(--text);height:100vh;display:flex;flex-direction:column;overflow:hidden}
+body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+  background-image:linear-gradient(rgba(66,133,244,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(66,133,244,.03) 1px,transparent 1px);
+  background-size:40px 40px}
+
+/* HEADER */
+header{position:relative;z-index:10;display:flex;align-items:center;justify-content:space-between;padding:14px 24px;border-bottom:1px solid var(--border);background:rgba(10,10,15,.92);backdrop-filter:blur(12px);flex-shrink:0}
+.logo{display:flex;align-items:center;gap:10px}
+.logo-icon{width:32px;height:32px;background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:15px}
+.logo-text{font-size:17px;font-weight:800;letter-spacing:-.5px}
+.logo-text span{color:var(--accent)}
+.free-badge{font-family:var(--mono);font-size:10px;color:var(--accent2);border:1px solid var(--accent2);padding:3px 10px;border-radius:20px;background:rgba(52,168,83,.08)}
+.key-btn{background:none;border:1px solid var(--border);color:var(--muted);padding:5px 12px;border-radius:20px;cursor:pointer;font-size:11px;font-family:var(--mono);transition:border-color .2s}
+.key-btn:hover{border-color:var(--accent);color:var(--accent)}
+
+/* APP */
+.app{display:flex;flex:1;overflow:hidden;position:relative;z-index:1}
+
+/* SIDEBAR */
+.sidebar{width:290px;flex-shrink:0;border-right:1px solid var(--border);background:var(--surface);display:flex;flex-direction:column;overflow:hidden}
+.sidebar-hdr{padding:18px 18px 12px;border-bottom:1px solid var(--border);font-size:10px;font-family:var(--mono);color:var(--muted);letter-spacing:1.5px;text-transform:uppercase}
+.upload-zone{margin:14px;border:1.5px dashed var(--border);border-radius:var(--radius);padding:24px 14px;text-align:center;cursor:pointer;transition:all .2s;background:var(--surface2);position:relative}
+.upload-zone:hover,.upload-zone.drag-over{border-color:var(--accent);background:rgba(66,133,244,.07)}
+.upload-zone input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.upload-icon{font-size:26px;margin-bottom:6px}
+.upload-title{font-size:13px;font-weight:700;margin-bottom:3px}
+.upload-sub{font-size:11px;color:var(--muted);font-family:var(--mono)}
+.proc-bar{padding:6px 14px;background:rgba(66,133,244,.1);border-bottom:1px solid rgba(66,133,244,.2);font-family:var(--mono);font-size:11px;color:var(--accent);display:none;align-items:center;gap:8px}
+.proc-bar.show{display:flex}
+.proc-dot{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:pulse 1s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.docs-list{flex:1;overflow-y:auto;padding:0 10px 10px}
+.no-docs{text-align:center;padding:20px;color:var(--muted);font-size:12px;font-family:var(--mono)}
+.doc-item{display:flex;align-items:flex-start;gap:9px;padding:9px 10px;border-radius:8px;margin-bottom:4px;background:var(--surface2);border:1px solid transparent;animation:slideIn .3s ease}
+.doc-item.active{border-color:var(--accent);background:rgba(66,133,244,.08)}
+@keyframes slideIn{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+.doc-icon{font-size:17px;flex-shrink:0;margin-top:1px}
+.doc-info{flex:1;min-width:0}
+.doc-name{font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.doc-meta{font-size:10px;color:var(--muted);font-family:var(--mono);margin-top:2px}
+.doc-rm{background:none;border:none;color:var(--muted);cursor:pointer;font-size:13px;padding:2px;transition:color .2s;flex-shrink:0}
+.doc-rm:hover{color:#ea4335}
+.stats-bar{padding:10px 14px;border-top:1px solid var(--border);display:flex;gap:14px}
+.stat{display:flex;flex-direction:column;gap:2px}
+.stat-val{font-size:15px;font-weight:800;color:var(--accent);font-family:var(--mono)}
+.stat-lbl{font-size:9px;color:var(--muted);letter-spacing:1px;text-transform:uppercase}
+
+/* CHAT */
+.chat-area{flex:1;display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
+.messages{flex:1;overflow-y:auto;padding:22px 26px;display:flex;flex-direction:column;gap:18px;scroll-behavior:smooth}
+.welcome{margin:auto;text-align:center;max-width:420px;padding:36px 18px}
+.welcome-glyph{font-size:52px;display:block;margin-bottom:18px;animation:float 3s ease-in-out infinite}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+.welcome h2{font-size:24px;font-weight:800;margin-bottom:10px;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.welcome p{color:var(--muted);font-size:14px;line-height:1.6}
+.steps{display:flex;flex-direction:column;gap:9px;margin-top:20px;text-align:left}
+.step{display:flex;align-items:center;gap:11px;padding:9px 13px;background:var(--surface);border-radius:10px;border:1px solid var(--border);font-size:13px;color:var(--muted)}
+.step-n{width:21px;height:21px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+
+/* MESSAGES */
+.msg{display:flex;gap:11px;animation:msgIn .3s ease}
+@keyframes msgIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+.msg.user{flex-direction:row-reverse}
+.msg-avatar{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0;margin-top:2px}
+.msg.user .msg-avatar{background:linear-gradient(135deg,var(--accent),#0f9d58)}
+.msg.ai   .msg-avatar{background:linear-gradient(135deg,var(--accent2),var(--accent))}
+.msg-body{max-width:76%}
+.msg-bubble{padding:11px 15px;border-radius:var(--radius);font-size:14px;line-height:1.65;word-break:break-word}
+.msg.user .msg-bubble{background:var(--user-bubble);border:1px solid rgba(66,133,244,.3);border-radius:var(--radius) 4px var(--radius) var(--radius)}
+.msg.ai   .msg-bubble{background:var(--ai-bubble);border:1px solid var(--border);border-radius:4px var(--radius) var(--radius) var(--radius)}
+.msg-sources{margin-top:7px;display:flex;flex-wrap:wrap;gap:5px}
+.source-chip{font-family:var(--mono);font-size:9px;padding:3px 8px;background:rgba(52,168,83,.08);border:1px solid rgba(52,168,83,.3);border-radius:20px;color:var(--accent2)}
+.msg-time{font-family:var(--mono);font-size:9px;color:var(--muted);margin-top:4px;padding:0 2px}
+.msg.user .msg-time{text-align:right}
+
+/* TYPING */
+.typing{display:flex;align-items:center;gap:5px;padding:13px 15px;background:var(--ai-bubble);border:1px solid var(--border);border-radius:4px var(--radius) var(--radius) var(--radius);width:fit-content}
+.tdot{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:bounce 1.2s infinite}
+.tdot:nth-child(2){background:var(--accent2);animation-delay:.2s}
+.tdot:nth-child(3){background:var(--accent3);animation-delay:.4s}
+@keyframes bounce{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-6px)}}
+
+/* INPUT BAR */
+.input-bar{padding:12px 24px 16px;border-top:1px solid var(--border);background:rgba(10,10,15,.92);backdrop-filter:blur(12px);flex-shrink:0}
+.input-wrap{display:flex;gap:9px;align-items:flex-end;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:9px 11px;transition:border-color .2s,box-shadow .2s}
+.input-wrap:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px rgba(66,133,244,.12)}
+#chat-input{flex:1;background:none;border:none;outline:none;color:var(--text);font-family:var(--font);font-size:14px;resize:none;max-height:120px;min-height:24px;line-height:1.5}
+#chat-input::placeholder{color:var(--muted)}
+.send-btn{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent2));border:none;color:#fff;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:opacity .2s,transform .1s;flex-shrink:0}
+.send-btn:hover{opacity:.88;transform:scale(1.05)}
+.send-btn:disabled{opacity:.35;cursor:not-allowed;transform:none}
+
+/* TIMEOUT PROGRESS BAR */
+.timeout-track{height:3px;background:var(--border);border-radius:2px;margin-top:8px;overflow:hidden;display:none}
+.timeout-track.show{display:block}
+.timeout-fill{height:100%;width:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:2px;transform-origin:left;transition:transform 30s linear}
+.timeout-fill.shrink{transform:scaleX(0)}
+
+/* BOTTOM ROW */
+.input-footer{display:flex;align-items:center;justify-content:space-between;margin-top:6px}
+.input-hint{font-family:var(--mono);font-size:10px;color:var(--muted)}
+.cancel-btn{display:none;background:rgba(234,67,53,.1);border:1px solid rgba(234,67,53,.35);color:#ea4335;padding:4px 14px;border-radius:20px;font-family:var(--mono);font-size:10px;cursor:pointer;transition:background .2s}
+.cancel-btn:hover{background:rgba(234,67,53,.22)}
+.cancel-btn.show{display:block}
+
+/* MODAL */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.78);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;z-index:100}
+.modal{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:30px;width:450px;max-width:92vw;animation:modalIn .3s cubic-bezier(.34,1.56,.64,1)}
+@keyframes modalIn{from{opacity:0;transform:scale(.9) translateY(18px)}to{opacity:1;transform:scale(1) translateY(0)}}
+.modal h3{font-size:19px;font-weight:800;margin-bottom:6px}
+.modal-desc{color:var(--muted);font-size:13px;line-height:1.6;margin-bottom:16px}
+.guide-box{background:var(--surface2);border-radius:10px;padding:14px 16px;margin-bottom:16px;border:1px solid var(--border)}
+.guide-title{font-size:10px;font-family:var(--mono);color:var(--accent2);letter-spacing:1px;text-transform:uppercase;margin-bottom:10px}
+.guide-step{display:flex;gap:10px;align-items:flex-start;font-size:12px;color:var(--muted);margin-bottom:8px;line-height:1.45}
+.guide-step:last-child{margin-bottom:0}
+.g-num{background:var(--accent2);color:#fff;border-radius:50%;width:18px;height:18px;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px}
+.guide-step a{color:var(--accent);text-decoration:none}
+.guide-step a:hover{text-decoration:underline}
+.modal-input{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;color:var(--text);font-family:var(--mono);font-size:13px;outline:none;margin-bottom:12px;transition:border-color .2s;display:block}
+.modal-input:focus{border-color:var(--accent)}
+.modal-btn{width:100%;background:linear-gradient(135deg,var(--accent),var(--accent2));border:none;border-radius:10px;padding:13px;color:#fff;font-family:var(--font);font-size:14px;font-weight:700;cursor:pointer;transition:opacity .2s}
+.modal-btn:hover{opacity:.88}
+.modal-note{font-family:var(--mono);font-size:10px;color:var(--muted);text-align:center;margin-top:9px}
+
+/* TOAST */
+.toast{position:fixed;bottom:22px;right:22px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:9px 15px;font-size:13px;z-index:200;animation:toastIn .3s ease;display:flex;align-items:center;gap:8px;max-width:340px}
+@keyframes toastIn{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
+.toast.success{border-color:rgba(52,168,83,.5)}
+.toast.error{border-color:rgba(234,67,53,.5);color:#fa9090}
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:10px}
+</style>
+</head>
+<body>
+
+<!-- MODAL -->
+<div class="modal-overlay" id="api-modal">
+  <div class="modal">
+    <h3>🆓 Get Your Free Gemini API Key</h3>
+    <p class="modal-desc">Google Gemini is 100% free — no credit card needed. Just 3 quick steps:</p>
+    <div class="guide-box">
+      <div class="guide-title">📋 How to get your free key</div>
+      <div class="guide-step"><div class="g-num">1</div><div>Go to <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a> and sign in with Google</div></div>
+      <div class="guide-step"><div class="g-num">2</div><div>Click <strong style="color:var(--text)">"Create API Key"</strong> and copy the key shown</div></div>
+      <div class="guide-step"><div class="g-num">3</div><div>Paste it below — completely free!</div></div>
+    </div>
+    <input class="modal-input" type="password" id="api-key-input" placeholder="AIzaSy..."/>
+    <button class="modal-btn" id="save-key-btn">🚀 Start Chatting for Free</button>
+    <p class="modal-note">🔒 Key stays in your browser only. Never stored anywhere.</p>
+  </div>
+</div>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">🧠</div>
+    <div class="logo-text">RAG<span>·</span>PDF</div>
+  </div>
+  <div style="display:flex;align-items:center;gap:11px">
+    <span class="free-badge">✓ 100% Free · Gemini</span>
+    <button class="key-btn" id="change-key-btn">⚙ API Key</button>
+  </div>
+</header>
+
+<!-- APP -->
+<div class="app">
+  <aside class="sidebar">
+    <div class="sidebar-hdr">Documents</div>
+    <div class="upload-zone" id="upload-zone">
+      <input type="file" accept=".pdf" multiple id="file-input"/>
+      <div class="upload-icon">📄</div>
+      <div class="upload-title">Drop PDFs here</div>
+      <div class="upload-sub">or click to browse</div>
+    </div>
+    <div class="proc-bar" id="proc-bar">
+      <div class="proc-dot"></div>
+      <span id="proc-text">Processing…</span>
+    </div>
+    <div class="docs-list" id="docs-list">
+      <div class="no-docs">No documents yet</div>
+    </div>
+    <div class="stats-bar">
+      <div class="stat"><div class="stat-val" id="s-docs">0</div><div class="stat-lbl">Docs</div></div>
+      <div class="stat"><div class="stat-val" id="s-chunks">0</div><div class="stat-lbl">Chunks</div></div>
+      <div class="stat"><div class="stat-val" id="s-msgs">0</div><div class="stat-lbl">Messages</div></div>
+    </div>
+  </aside>
+
+  <div class="chat-area">
+    <div class="messages" id="messages">
+      <div class="welcome" id="welcome">
+        <span class="welcome-glyph">🔍</span>
+        <h2>Ask your PDFs anything</h2>
+        <p>Upload documents, then ask questions. Powered by <strong style="color:var(--accent2)">Google Gemini</strong> — completely free.</p>
+        <div class="steps">
+          <div class="step"><div class="step-n">1</div>Upload one or more PDF files</div>
+          <div class="step"><div class="step-n">2</div>Wait for chunking &amp; indexing</div>
+          <div class="step"><div class="step-n">3</div>Ask any question about the content</div>
+        </div>
+      </div>
+    </div>
+    <div class="input-bar">
+      <div class="input-wrap">
+        <textarea id="chat-input" placeholder="Ask a question about your documents…" rows="1"></textarea>
+        <button class="send-btn" id="send-btn" title="Send">➤</button>
+      </div>
+      <div class="timeout-track" id="timeout-track">
+        <div class="timeout-fill" id="timeout-fill"></div>
+      </div>
+      <div class="input-footer">
+        <div class="input-hint">Enter to send · Shift+Enter for new line</div>
+        <button class="cancel-btn" id="cancel-btn">✕ Cancel request</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+// ── State ─────────────────────────────────────────────────────────────
+var GKEY='', docs=[], chunks=[], history=[], msgCount=0, tc=0;
+var currentAbort=null; // AbortController for active request
+
+// ── Event listeners ───────────────────────────────────────────────────
+document.getElementById('save-key-btn').addEventListener('click', saveKey);
+document.getElementById('change-key-btn').addEventListener('click', openModal);
+document.getElementById('send-btn').addEventListener('click', send);
+document.getElementById('cancel-btn').addEventListener('click', cancelRequest);
+document.getElementById('file-input').addEventListener('change', function(){ loadFiles(this.files); this.value=''; });
+document.getElementById('chat-input').addEventListener('keydown', function(e){
+  if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); send(); }
+});
+document.getElementById('chat-input').addEventListener('input', function(){
+  this.style.height='auto';
+  this.style.height=Math.min(this.scrollHeight,120)+'px';
+});
+var uz=document.getElementById('upload-zone');
+uz.addEventListener('dragover', function(e){ e.preventDefault(); uz.classList.add('drag-over'); });
+uz.addEventListener('dragleave', function(){ uz.classList.remove('drag-over'); });
+uz.addEventListener('drop', function(e){ e.preventDefault(); uz.classList.remove('drag-over'); loadFiles(e.dataTransfer.files); });
+
+// ── API Key ───────────────────────────────────────────────────────────
+function saveKey(){
+  var v=document.getElementById('api-key-input').value.trim();
+  if(!v||v.length<15){ toast('Please paste a valid Gemini API key','error'); return; }
+  GKEY=v;
+  document.getElementById('api-modal').style.display='none';
+  toast('✓ API key saved!','success');
+}
+function openModal(){
+  document.getElementById('api-key-input').value=GKEY;
+  document.getElementById('api-modal').style.display='flex';
+}
+
+// ── Cancel request ────────────────────────────────────────────────────
+function cancelRequest(){
+  if(currentAbort){ currentAbort.abort(); currentAbort=null; }
+}
+
+// ── PDF loading ───────────────────────────────────────────────────────
+function loadFiles(files){
+  var arr=Array.from(files), p=Promise.resolve();
+  arr.forEach(function(f){
+    p=p.then(function(){
+      if(!f.name.toLowerCase().endsWith('.pdf')){ toast(f.name+' is not a PDF','error'); return; }
+      return readPDF(f);
+    });
+  });
+}
+function readPDF(file){
+  showProc('Reading '+file.name+'…');
+  return file.arrayBuffer()
+    .then(function(buf){ return pdfjsLib.getDocument({data:buf}).promise; })
+    .then(function(pdf){
+      var pages=[], n=pdf.numPages, chain=Promise.resolve();
+      for(var i=1;i<=n;i++){
+        (function(pg){
+          chain=chain.then(function(){
+            showProc('Page '+pg+'/'+n+'…');
+            return pdf.getPage(pg).then(function(p){ return p.getTextContent(); }).then(function(c){
+              var t=c.items.map(function(it){return it.str;}).join(' ').trim();
+              if(t) pages.push({num:pg,text:t});
+            });
+          });
+        })(i);
+      }
+      return chain.then(function(){
+        showProc('Indexing…');
+        var cks=makeChunks(pages,file.name);
+        docs.push({id:''+Date.now()+Math.random(),name:file.name,pages:n,count:cks.length});
+        chunks=chunks.concat(cks);
+        renderDocs(); stats(); hideProc(); hideWelcome();
+        toast('✓ '+file.name+' — '+cks.length+' chunks ready','success');
+      });
+    }).catch(function(e){ hideProc(); toast('Error reading PDF: '+e.message,'error'); });
+}
+function makeChunks(pages,name){
+  var out=[], W=400, OV=60;
+  pages.forEach(function(pg){
+    var words=pg.text.split(/\s+/).filter(Boolean), s=0;
+    while(s<words.length){
+      var sl=words.slice(s,s+W).join(' ');
+      if(sl.length>30) out.push({text:sl,doc:name,page:pg.num});
+      s+=W-OV;
+    }
+  });
+  return out;
+}
+
+// ── TF-IDF Retrieval ──────────────────────────────────────────────────
+function tok(t){ return t.toLowerCase().replace(/[^a-z0-9\s]/g,'').split(/\s+/).filter(Boolean); }
+function tf(tokens){
+  var f={},n=tokens.length;
+  tokens.forEach(function(t){f[t]=(f[t]||0)+1;});
+  Object.keys(f).forEach(function(k){f[k]/=n;});
+  return f;
+}
+function cos(a,b){
+  var ks={},dot=0,ma=0,mb=0;
+  Object.keys(a).forEach(function(k){ks[k]=1;});
+  Object.keys(b).forEach(function(k){ks[k]=1;});
+  Object.keys(ks).forEach(function(k){
+    var va=a[k]||0,vb=b[k]||0;
+    dot+=va*vb; ma+=va*va; mb+=vb*vb;
+  });
+  return(!ma||!mb)?0:dot/(Math.sqrt(ma)*Math.sqrt(mb));
+}
+function retrieve(q,k){
+  k=k||6; if(!chunks.length) return [];
+  var qf=tf(tok(q));
+  return chunks
+    .map(function(c){return{c:c,s:cos(qf,tf(tok(c.text)))};})
+    .filter(function(x){return x.s>0;})
+    .sort(function(a,b){return b.s-a.s;})
+    .slice(0,k).map(function(x){return x.c;});
+}
+
+// ── Send with timeout + abort ─────────────────────────────────────────
+var TIMEOUT_MS = 30000; // 30 seconds
+
+function send(){
+  if(!GKEY){ toast('Enter your Gemini API key first','error'); openModal(); return; }
+  var inp=document.getElementById('chat-input');
+  var q=inp.value.trim(); if(!q) return;
+  if(!chunks.length){ toast('Upload a PDF first','error'); return; }
+
+  inp.value=''; inp.style.height='auto';
+  setSending(true);
+  addBubble('user',q,[]); msgCount++;
+
+  var rel=retrieve(q,6);
+  var ctx=rel.map(function(c,i){return '[Source '+(i+1)+': '+c.doc+', Page '+c.page+']\n'+c.text;}).join('\n\n---\n\n');
+  var srcs=[]; var seen={};
+  rel.forEach(function(c){var key=c.doc+' p.'+c.page; if(!seen[key]){seen[key]=1;srcs.push(key);}});
+
+  var tid=showTyping();
+
+  // AbortController for cancel + timeout
+  currentAbort=new AbortController();
+  var signal=currentAbort.signal;
+
+  // Auto-cancel after 30 seconds
+  var timeoutId=setTimeout(function(){
+    if(currentAbort){ currentAbort.abort(); currentAbort=null; }
+  }, TIMEOUT_MS);
+
+  // Start progress bar animation
+  startProgress();
+
+  var contents=[
+    {role:'user',   parts:[{text:'You are a RAG assistant. Answer ONLY from these excerpts:\n\n'+ctx+'\n\nIf the answer is not in the excerpts, say so. Be concise and cite source+page.'}]},
+    {role:'model',  parts:[{text:'Understood. I will answer strictly from the provided document excerpts.'}]}
+  ];
+  history.forEach(function(m){contents.push(m);});
+  contents.push({role:'user',parts:[{text:q}]});
+
+  fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key='+GKEY,{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({contents:contents,generationConfig:{maxOutputTokens:1024,temperature:0.2}}),
+    signal:signal
+  })
+  .then(function(r){ return r.json().then(function(d){return{ok:r.ok,d:d};}); })
+  .then(function(res){
+    clearTimeout(timeoutId);
+    removeTyping(tid); stopProgress(); setSending(false);
+
+    if(!res.ok){
+      var m=(res.d.error&&res.d.error.message)||'API error';
+      if(m.indexOf('API key')!==-1||m.indexOf('INVALID')!==-1||m.indexOf('key not valid')!==-1)
+        m='Invalid API key — click ⚙ API Key to re-enter it.';
+      addBubble('ai','⚠️ '+m,[]); return;
+    }
+    var reply=res.d.candidates&&res.d.candidates[0]&&
+              res.d.candidates[0].content&&
+              res.d.candidates[0].content.parts[0].text||'No response received.';
+    history.push({role:'user',parts:[{text:q}]});
+    history.push({role:'model',parts:[{text:reply}]});
+    msgCount++; addBubble('ai',reply,srcs); stats();
+  })
+  .catch(function(e){
+    clearTimeout(timeoutId);
+    removeTyping(tid); stopProgress(); setSending(false);
+
+    if(e.name==='AbortError'){
+      addBubble('ai','⏱️ Request was cancelled or timed out after 30 seconds. Please check your internet connection and try again.',[]);
+    } else {
+      addBubble('ai','⚠️ Network error: '+e.message+'. Check your connection and try again.',[]);
+    }
+  });
+}
+
+// ── Sending state (disables input, shows cancel + progress) ──────────
+function setSending(on){
+  document.getElementById('send-btn').disabled=on;
+  var cb=document.getElementById('cancel-btn');
+  if(on) cb.classList.add('show'); else cb.classList.remove('show');
+}
+
+function startProgress(){
+  var track=document.getElementById('timeout-track');
+  var fill=document.getElementById('timeout-fill');
+  track.classList.add('show');
+  fill.style.transition='none';
+  fill.style.transform='scaleX(1)';
+  // Force reflow then animate
+  fill.getBoundingClientRect();
+  fill.style.transition='transform '+TIMEOUT_MS+'ms linear';
+  fill.style.transform='scaleX(0)';
+}
+
+function stopProgress(){
+  var track=document.getElementById('timeout-track');
+  var fill=document.getElementById('timeout-fill');
+  track.classList.remove('show');
+  fill.style.transition='none';
+  fill.style.transform='scaleX(1)';
+}
+
+// ── UI helpers ────────────────────────────────────────────────────────
+function addBubble(role,text,srcs){
+  hideWelcome();
+  var c=document.getElementById('messages');
+  var d=document.createElement('div'); d.className='msg '+role;
+  var av=role==='user'?'👤':'🤖';
+  var now=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  var sh=srcs&&srcs.length?'<div class="msg-sources">'+srcs.map(function(s){return'<span class="source-chip">📎 '+x(s)+'</span>';}).join('')+'</div>':'';
+  d.innerHTML='<div class="msg-avatar">'+av+'</div><div class="msg-body"><div class="msg-bubble">'+x(text).replace(/\n/g,'<br>')+'</div>'+sh+'<div class="msg-time">'+now+'</div></div>';
+  c.appendChild(d); c.scrollTop=c.scrollHeight;
+}
+function showTyping(){
+  var id='t'+(++tc), c=document.getElementById('messages');
+  var el=document.createElement('div'); el.className='msg ai'; el.id=id;
+  el.innerHTML='<div class="msg-avatar">🤖</div><div class="msg-body"><div class="typing"><div class="tdot"></div><div class="tdot"></div><div class="tdot"></div></div></div>';
+  c.appendChild(el); c.scrollTop=c.scrollHeight; return id;
+}
+function removeTyping(id){ var e=document.getElementById(id); if(e) e.remove(); }
+
+function renderDocs(){
+  var l=document.getElementById('docs-list');
+  if(!docs.length){l.innerHTML='<div class="no-docs">No documents yet</div>';return;}
+  l.innerHTML=docs.map(function(d){
+    return '<div class="doc-item active"><div class="doc-icon">📄</div>'+
+      '<div class="doc-info"><div class="doc-name" title="'+x(d.name)+'">'+x(d.name)+'</div>'+
+      '<div class="doc-meta">'+d.pages+' pages · '+d.count+' chunks</div></div>'+
+      '<button class="doc-rm" data-id="'+d.id+'">✕</button></div>';
+  }).join('');
+  l.querySelectorAll('.doc-rm').forEach(function(b){
+    b.addEventListener('click',function(){removeDoc(this.getAttribute('data-id'));});
+  });
+}
+function removeDoc(id){
+  var i=docs.findIndex(function(d){return d.id===id;});
+  if(i===-1) return;
+  var rm=docs.splice(i,1)[0];
+  chunks=chunks.filter(function(c){return c.doc!==rm.name;});
+  renderDocs(); stats(); toast('Removed '+rm.name,'success');
+}
+function stats(){
+  document.getElementById('s-docs').textContent=docs.length;
+  document.getElementById('s-chunks').textContent=chunks.length;
+  document.getElementById('s-msgs').textContent=msgCount;
+}
+function hideWelcome(){var w=document.getElementById('welcome');if(w)w.style.display='none';}
+function showProc(m){document.getElementById('proc-text').textContent=m;document.getElementById('proc-bar').classList.add('show');}
+function hideProc(){document.getElementById('proc-bar').classList.remove('show');}
+function toast(m,t){
+  var el=document.createElement('div'); el.className='toast '+(t||'success');
+  el.innerHTML='<span>'+(t==='error'?'✕':'✓')+'</span> '+m;
+  document.body.appendChild(el); setTimeout(function(){el.remove();},3800);
+}
+function x(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+</script>
+</body>
+</html>
